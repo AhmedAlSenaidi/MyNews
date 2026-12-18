@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cyber Brief</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cyber Brief">
+<meta name="theme-color" content="#0f1a1c">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14201f;--mute:#5d6b69;--line:#dbe2e0;--acc:#0b7a75;--warn:#b4570a;
+ padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1a1c;--card:#16252a;--ink:#e6efed;--mute:#8fa3a0;--line:#25373b;--acc:#4fd1c5;--warn:#f0a35e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"SF Pro Text",system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);padding:10px 14px 6px;border-bottom:1px solid var(--line);z-index:5}
+h1{font-size:20px;margin:0 0 6px;font-weight:700}
+h1 small{font-weight:400;color:var(--mute);font-size:12px;margin-left:6px}
+input{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:14px}
+.chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+main{padding:10px 14px 40px;max-width:680px;margin:auto}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+article.read{opacity:.55}
+.meta{font-size:12.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;margin-bottom:4px}
+.b{font-weight:600}.b.Official{color:var(--acc)}.b.Single{color:var(--warn)}
+h2{font-size:17px;line-height:1.3;margin:0 0 4px}
+h2 a{color:inherit;text-decoration:none}
+p{margin:0 0 8px;color:var(--mute);font-size:14.5px}
+.cve{font-size:12.5px;color:var(--warn);margin-bottom:6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
+.row a{color:var(--acc)}
+.row button{margin-left:auto;background:none;border:0;color:var(--mute);font-size:14px;padding:4px 6px}
+.empty{text-align:center;color:var(--mute);padding:40px 0}
+</style>
+</head>
+<body>
+<header>
+ <h1>Cyber Brief<small>Updated __STAMP__</small></h1>
+ <input id="q" type="search" placeholder="Search, e.g. Fortinet or CVE-2026">
+ <div class="chips" id="chips"></div>
+</header>
+<main id="list"></main>
+<script>
+const DATA=__DATA__;
+const CATS=["All","Saved","Vulnerabilities","Ransomware","Breaches","Malware","Threat actors","Policy","General"];
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"[]");localStorage.setItem(k,JSON.stringify(v))}catch(e){return[]}};
+let read=new Set(store("read")),saved=new Set(store("saved")),cat="All",term="";
+const key=i=>i.sources[0].u;
+const ago=ts=>{const h=(Date.now()/1000-ts)/3600;return h<1?"just now":h<24?Math.round(h)+"h ago":Math.round(h/24)+"d ago"};
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function chips(){document.getElementById("chips").innerHTML=CATS.map(c=>`<button class="chip ${c==cat?"on":""}" data-c="${c}">${c}</button>`).join("")}
+function render(){
+ const t=term.toLowerCase();
+ const rows=DATA.filter(i=>(cat=="All"||(cat=="Saved"?saved.has(key(i)):i.cats.includes(cat)))&&(!t||(i.title+i.summary+i.cves.join(" ")).toLowerCase().includes(t)));
+ document.getElementById("list").innerHTML=rows.length?rows.map(i=>{
+  const k=esc(key(i)),b=i.badge.split(" ")[0];
+  return `<article class="${read.has(key(i))?"read":""}">
+  <div class="meta"><span class="b ${b}">${i.badge}</span><span>${ago(i.ts)}</span><span>${esc(i.cats.join(", "))}</span></div>
+  <h2><a href="${k}" data-k="${k}" target="_blank" rel="noopener">${esc(i.title)}</a></h2>
+  ${i.summary?`<p>${esc(i.summary)}</p>`:""}
+  ${i.cves.length?`<div class="cve">${i.cves.join(" · ")}</div>`:""}
+  <div class="row">${i.sources.map(s=>`<a href="${esc(s.u)}" target="_blank" rel="noopener">${esc(s.n)}</a>`).join("")}
+  <button data-s="${k}">${saved.has(key(i))?"Saved":"Save"}</button></div></article>`}).join(""):`<div class="empty">Nothing here yet.</div>`;
+}
+document.addEventListener("click",e=>{
+ const c=e.target.closest("[data-c]"),s=e.target.closest("[data-s]"),a=e.target.closest("[data-k]");
+ if(c){cat=c.dataset.c;chips();render()}
+ if(s){const k=s.dataset.s;saved.has(k)?saved.delete(k):saved.add(k);store("saved",[...saved]);render()}
+ if(a){read.add(a.dataset.k);store("read",[...read]);a.closest("article").classList.add("read")}
+});
+document.getElementById("q").addEventListener("input",e=>{term=e.target.value;render()});
+chips();render();
+</script>
+</body>
+</html>
