@@ -95,6 +95,6 @@ if __name__ == "__main__":
     data = json.dumps(items, ensure_ascii=False).replace("</", "<\\/")
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     page = TEMPLATE.read_text(encoding="utf-8").replace("__DATA__", data).replace("__STAMP__", stamp)
-    Path("docs").mkdir(exist_ok=True)
-    Path("docs/index.html").write_text(page, encoding="utf-8")
+    Path("public").mkdir(exist_ok=True)
+    Path("public/index.html").write_text(page, encoding="utf-8")
     print(f"wrote {len(items)} stories")
