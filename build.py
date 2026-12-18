@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch cybersecurity feeds, dedupe, categorize, write docs/index.html."""
-import feedparser, re, json, html, time, urllib.request
+import feedparser, re, json, html, time, os, urllib.request, urllib.parse
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -86,12 +86,68 @@ def badge(it):
     return "Multi-source" if len(it["sources"]) > 1 else "Single source"
 
 
+def get_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 personal-news-reader"})
+    return json.loads(urllib.request.urlopen(req, timeout=25).read())
+
+
+def enrich(items):
+    """Tag CVEs that CISA lists as exploited, and attach the EPSS exploit probability."""
+    try:
+        kev = {v["cveID"].upper() for v in get_json(
+            "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json")["vulnerabilities"]}
+    except Exception as e:
+        print("KEV skipped:", e)
+        kev = set()
+    cves = sorted({c for i in items for c in i["cves"]})
+    epss = {}
+    for n in range(0, len(cves), 50):
+        try:
+            for r in get_json("https://api.first.org/data/v1/epss?cve=" + ",".join(cves[n:n + 50])).get("data", []):
+                epss[r["cve"].upper()] = float(r["epss"])
+        except Exception as e:
+            print("EPSS skipped:", e)
+    for i in items:
+        i["kev"] = any(c in kev for c in i["cves"])
+        i["epss"] = round(max([epss.get(c, 0) for c in i["cves"]], default=0), 3)
+
+
+def alert(items):
+    """Telegram message for exploited CVEs, high EPSS, or WATCH keywords. Each story is sent once."""
+    tok, chat = os.environ.get("TG_TOKEN"), os.environ.get("TG_CHAT")
+    if not (tok and chat):
+        return
+    seen_p = Path("docs/seen.json")
+    first_run = not seen_p.exists()
+    seen = json.loads(seen_p.read_text()) if not first_run else []
+    watch = [w.strip().lower() for w in os.environ.get("WATCH", "").split(",") if w.strip()]
+    for i in items:
+        k = i["sources"][0]["u"]
+        if k in seen:
+            continue
+        seen.append(k)
+        text = f"{i['title']} {i['summary']}".lower()
+        if first_run or not (i["kev"] or i["epss"] >= 0.5 or any(w in text for w in watch)):
+            continue
+        tag = "EXPLOITED " if i["kev"] else ""
+        msg = f"{tag}{i['title']}\n{', '.join(i['cves'])}\n{k}".strip()
+        try:
+            urllib.request.urlopen(f"https://api.telegram.org/bot{tok}/sendMessage",
+                                   data=urllib.parse.urlencode({"chat_id": chat, "text": msg}).encode(), timeout=20)
+        except Exception as e:
+            print("telegram failed:", e)
+    seen_p.write_text(json.dumps(seen[-3000:]))
+
+
 TEMPLATE = Path(__file__).with_name("template.html")
 
 if __name__ == "__main__":
     items = dedupe(fetch())
+    enrich(items)
     for i in items:
         i["badge"] = badge(i)
+    Path("docs").mkdir(exist_ok=True)
+    alert(items)
     data = json.dumps(items, ensure_ascii=False).replace("</", "<\\/")
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     page = TEMPLATE.read_text(encoding="utf-8").replace("__DATA__", data).replace("__STAMP__", stamp)
