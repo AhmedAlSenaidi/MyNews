@@ -25,7 +25,8 @@ main{padding:10px 14px 40px;max-width:680px;margin:auto}
 article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
 article.read{opacity:.55}
 .meta{font-size:12.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 10px;margin-bottom:4px}
-.b{font-weight:600}.b.Official{color:var(--acc)}.b.Single{color:var(--warn)}
+.b{font-weight:600}.k{color:#fff;background:#c0392b;border-radius:6px;padding:0 6px;font-weight:600}.ep{color:var(--warn)}
+.b.Official{color:var(--acc)}.b.Single{color:var(--warn)}
 h2{font-size:17px;line-height:1.3;margin:0 0 4px}
 h2 a{color:inherit;text-decoration:none}
 p{margin:0 0 8px;color:var(--mute);font-size:14.5px}
@@ -45,7 +46,7 @@ p{margin:0 0 8px;color:var(--mute);font-size:14.5px}
 <main id="list"></main>
 <script>
 const DATA=__DATA__;
-const CATS=["All","Saved","Vulnerabilities","Ransomware","Breaches","Malware","Threat actors","Policy","General"];
+const CATS=["All","Saved","Exploited","Vulnerabilities","Ransomware","Breaches","Malware","Threat actors","Policy","General"];
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||"[]");localStorage.setItem(k,JSON.stringify(v))}catch(e){return[]}};
 let read=new Set(store("read")),saved=new Set(store("saved")),cat="All",term="";
 const key=i=>i.sources[0].u;
@@ -54,11 +55,11 @@ const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&qu
 function chips(){document.getElementById("chips").innerHTML=CATS.map(c=>`<button class="chip ${c==cat?"on":""}" data-c="${c}">${c}</button>`).join("")}
 function render(){
  const t=term.toLowerCase();
- const rows=DATA.filter(i=>(cat=="All"||(cat=="Saved"?saved.has(key(i)):i.cats.includes(cat)))&&(!t||(i.title+i.summary+i.cves.join(" ")).toLowerCase().includes(t)));
+ const rows=DATA.filter(i=>(cat=="All"||(cat=="Saved"?saved.has(key(i)):cat=="Exploited"?i.kev:i.cats.includes(cat)))&&(!t||(i.title+i.summary+i.cves.join(" ")).toLowerCase().includes(t)));
  document.getElementById("list").innerHTML=rows.length?rows.map(i=>{
   const k=esc(key(i)),b=i.badge.split(" ")[0];
   return `<article class="${read.has(key(i))?"read":""}">
-  <div class="meta"><span class="b ${b}">${i.badge}</span><span>${ago(i.ts)}</span><span>${esc(i.cats.join(", "))}</span></div>
+  <div class="meta"><span class="b ${b}">${i.badge}</span><span>${ago(i.ts)}</span>${i.kev?`<span class="k">Exploited</span>`:""}${i.epss>=0.1?`<span class="ep">EPSS ${Math.round(i.epss*100)}%</span>`:""}<span>${esc(i.cats.join(", "))}</span></div>
   <h2><a href="${k}" data-k="${k}" target="_blank" rel="noopener">${esc(i.title)}</a></h2>
   ${i.summary?`<p>${esc(i.summary)}</p>`:""}
   ${i.cves.length?`<div class="cve">${i.cves.join(" · ")}</div>`:""}
