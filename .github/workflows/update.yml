@@ -18,6 +18,6 @@ jobs:
       - run: |
           git config user.name "news-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add public
+          git add docs
           git commit -m "update" || exit 0
           git push
